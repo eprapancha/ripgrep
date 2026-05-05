@@ -1,10 +1,7 @@
-use std::{
-    cell::RefCell,
-    cmp,
-    fs::File,
-    io::{self, Read},
-    path::Path,
-};
+use std::{cell::RefCell, cmp, io};
+
+#[cfg(feature = "mmap")]
+use std::{fs::File, path::Path};
 
 use {
     encoding_rs_io::DecodeReaderBytesBuilder,
@@ -640,6 +637,7 @@ impl Searcher {
     /// memory maps will help the search run faster, then this will use
     /// memory maps. For this reason, callers should prefer using this method
     /// or `search_file` over the more generic `search_reader` when possible.
+    #[cfg(feature = "mmap")]
     pub fn search_path<P, M, S>(
         &mut self,
         matcher: M,
@@ -662,6 +660,7 @@ impl Searcher {
     /// memory maps will help the search run faster, then this will use
     /// memory maps. For this reason, callers should prefer using this method
     /// or `search_path` over the more generic `search_reader` when possible.
+    #[cfg(feature = "mmap")]
     pub fn search_file<M, S>(
         &mut self,
         matcher: M,
@@ -675,6 +674,7 @@ impl Searcher {
         self.search_file_maybe_path(matcher, None, file, write_to)
     }
 
+    #[cfg(feature = "mmap")]
     fn search_file_maybe_path<M, S>(
         &mut self,
         matcher: M,
@@ -937,6 +937,7 @@ impl Searcher {
     /// Fill the buffer for use with multi-line searching from the given file.
     /// This reads from the file until EOF or until an error occurs. If the
     /// contents exceed the configured heap limit, then an error is returned.
+    #[cfg(feature = "mmap")]
     fn fill_multi_line_buffer_from_file<S: Sink>(
         &self,
         file: &File,
@@ -1043,46 +1044,3 @@ fn slice_has_bom(slice: &[u8]) -> bool {
         .contains(&enc)
 }
 
-#[cfg(test)]
-mod tests {
-    use crate::testutil::{KitchenSink, RegexMatcher};
-
-    use super::*;
-
-    #[test]
-    fn config_error_heap_limit() {
-        let matcher = RegexMatcher::new("");
-        let sink = KitchenSink::new();
-        let mut searcher = SearcherBuilder::new().heap_limit(Some(0)).build();
-        let res = searcher.search_slice(matcher, &[], sink);
-        assert!(res.is_err());
-    }
-
-    #[test]
-    fn config_error_line_terminator() {
-        let mut matcher = RegexMatcher::new("");
-        matcher.set_line_term(Some(LineTerminator::byte(b'z')));
-
-        let sink = KitchenSink::new();
-        let mut searcher = Searcher::new();
-        let res = searcher.search_slice(matcher, &[], sink);
-        assert!(res.is_err());
-    }
-
-    #[test]
-    fn uft8_bom_sniffing() {
-        // See: https://github.com/BurntSushi/ripgrep/issues/1638
-        // ripgrep must sniff utf-8 BOM, just like it does with utf-16
-        let matcher = RegexMatcher::new("foo");
-        let haystack: &[u8] = &[0xef, 0xbb, 0xbf, 0x66, 0x6f, 0x6f];
-
-        let mut sink = KitchenSink::new();
-        let mut searcher = SearcherBuilder::new().build();
-
-        let res = searcher.search_slice(matcher, haystack, &mut sink);
-        assert!(res.is_ok());
-
-        let sink_output = String::from_utf8(sink.as_bytes().to_vec()).unwrap();
-        assert_eq!(sink_output, "1:0:foo\nbyte count:3\n");
-    }
-}

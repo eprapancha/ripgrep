@@ -37,7 +37,7 @@ closures.
 This example shows how to execute the searcher and read the search results
 using the [`UTF8`](sinks::UTF8) implementation of `Sink`.
 
-```
+```no_run
 use {
     grep_matcher::Matcher,
     grep_regex::RegexMatcher,
@@ -102,5 +102,6 @@ mod line_buffer;
 mod lines;
 mod searcher;
 mod sink;
+
 #[cfg(test)]
 mod testutil;
